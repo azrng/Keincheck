@@ -22,13 +22,14 @@ public sealed class HubWindowTests
     [Fact]
     public void SetupMenu_OffersTheTrayChoices_AndRaisesTheirTargets() => _session.RunOnUiThread(() =>
     {
+        HubStrings.Apply("en");
         var window = new HubWindow(new HubViewModel(NewBroker()));
         var raised = new List<AgentTarget[]>();
         window.SetupAgentsRequested += raised.Add;
 
         var button = window.GetLogicalDescendants().OfType<DropDownButton>().Single(b => b.Name == "SetupAgentsButton");
         var items = ((MenuFlyout)button.Flyout!).Items.OfType<MenuItem>().ToList();
-        Assert.Equal(new[] { "Claude Code", "Claude Desktop", "Kimi Code", "All" }, items.Select(i => (string)i.Header!));
+        Assert.Equal(new[] { "Claude Code", "Claude Desktop", "Kimi Code", "omp", "All" }, items.Select(i => (string)i.Header!));
 
         foreach (var item in items)
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -39,7 +40,8 @@ public sealed class HubWindowTests
                 new[] { AgentTarget.ClaudeCode },
                 new[] { AgentTarget.ClaudeDesktop },
                 new[] { AgentTarget.KimiCode },
-                new[] { AgentTarget.ClaudeCode, AgentTarget.ClaudeDesktop, AgentTarget.KimiCode },
+                new[] { AgentTarget.Omp },
+                new[] { AgentTarget.ClaudeCode, AgentTarget.ClaudeDesktop, AgentTarget.KimiCode, AgentTarget.Omp },
             },
             raised);
     });
@@ -47,6 +49,7 @@ public sealed class HubWindowTests
     [Fact]
     public void ClientRow_ActsOnTheClientItCurrentlyShows() => _session.RunOnUiThread(() =>
     {
+        HubStrings.Apply("en");
         var broker = NewBroker("firstapp", "secondapp");
         var vm = new HubViewModel(broker);
         var window = new HubWindow(vm);
@@ -71,6 +74,7 @@ public sealed class HubWindowTests
     [Fact]
     public void ApplySessions_KeepsTheBannerText_AndListsEachAgent() => _session.RunOnUiThread(() =>
     {
+        HubStrings.Apply("en");
         var vm = new HubViewModel(NewBroker("myapp"));
         var t0 = DateTimeOffset.UtcNow;
 

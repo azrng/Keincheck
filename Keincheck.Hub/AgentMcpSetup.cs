@@ -15,6 +15,9 @@ public enum AgentTarget
 
     /// <summary>Kimi Code's user-level config (<c>~/.kimi-code/mcp.json</c>, or <c>$KIMI_CODE_HOME/mcp.json</c>).</summary>
     KimiCode,
+
+    /// <summary>omp's user-scoped MCP config (<c>~/.omp/agent/mcp.json</c>).</summary>
+    Omp,
 }
 
 /// <summary>What writing the config did.</summary>
@@ -62,9 +65,8 @@ public static class AgentMcpSetup
     /// </summary>
     /// <param name="writeTypeField">
     /// Claude's configs carry an explicit <c>"type": "stdio"</c>; Kimi's <c>mcp.json</c> treats
-    /// any entry with a <c>command</c> as stdio and reserves <c>transport</c> for SSE, so no
-    /// type field is written there. Fields the user added to the entry (env, extra args, a stray
-    /// <c>transport</c>, …) are preserved either way.
+    /// any entry with a <c>command</c> as stdio; no <c>type</c> field is written there.
+    /// Fields the user added to the entry (env, extra args, a stray <c>transport</c>, …) are preserved either way.
     /// </param>
     /// <exception cref="JsonException">
     /// <paramref name="existingJson"/> is non-empty but not a valid JSON object — the caller MUST
@@ -124,6 +126,7 @@ public static class AgentMcpSetup
         AgentTarget.ClaudeCode => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude.json"),
         AgentTarget.KimiCode => KimiConfigPath(),
+        AgentTarget.Omp => OmpConfigPath(),
         _ => throw new ArgumentOutOfRangeException(nameof(target)),
     };
 
@@ -152,6 +155,14 @@ public static class AgentMcpSetup
     /// Kimi Code's user-level MCP config: <c>$KIMI_CODE_HOME/mcp.json</c> when the override is
     /// set, else <c>~/.kimi-code/mcp.json</c>.
     /// </summary>
+    private static string OmpConfigPath()
+    {
+        var home = Environment.GetEnvironmentVariable("OMP_AGENT_DIR");
+        if (string.IsNullOrWhiteSpace(home))
+            home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".omp", "agent");
+        return Path.Combine(home, "mcp.json");
+    }
+
     private static string KimiConfigPath()
     {
         var home = Environment.GetEnvironmentVariable("KIMI_CODE_HOME");
@@ -334,7 +345,7 @@ public static class AgentMcpSetup
     // ------------------------------------------------------------- labels
 
     /// <summary>Claude configs carry <c>"type": "stdio"</c>; Kimi infers stdio from <c>command</c>.</summary>
-    private static bool WritesTypeField(AgentTarget target) => target is not AgentTarget.KimiCode;
+    private static bool WritesTypeField(AgentTarget target) => target is not AgentTarget.KimiCode and not AgentTarget.Omp;
 
     /// <summary>A human-readable label for a target (used in dialogs / logs).</summary>
     public static string Label(AgentTarget target) => target switch
@@ -342,6 +353,7 @@ public static class AgentMcpSetup
         AgentTarget.ClaudeCode => "Claude Code",
         AgentTarget.ClaudeDesktop => "Claude Desktop",
         AgentTarget.KimiCode => "Kimi Code",
+        AgentTarget.Omp => "omp",
         _ => target.ToString(),
     };
 

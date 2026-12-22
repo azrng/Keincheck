@@ -28,6 +28,7 @@ public sealed class App : Application
 
     public override void Initialize()
     {
+        HubStrings.Apply(_settings.Language);
         HubTheme.Apply(this);
     }
 
@@ -82,10 +83,10 @@ public sealed class App : Application
 
     private void BuildTray(IClassicDesktopStyleApplicationLifetime desktop)
     {
-        var open = new NativeMenuItem("Open hub window");
+        var open = new NativeMenuItem(HubTheme.T("Open hub window"));
         open.Click += (_, _) => ShowWindow();
 
-        var quit = new NativeMenuItem("Quit hub");
+        var quit = new NativeMenuItem(HubTheme.T("Quit hub"));
         quit.Click += (_, _) => desktop.Shutdown();
 
         var menu = new NativeMenu();
@@ -94,13 +95,14 @@ public sealed class App : Application
         menu.Add(BuildAgentSetupMenu());
         menu.Add(BuildStartAtLoginItem());
         menu.Add(BuildStartInTrayItem());
+        menu.Add(BuildLanguageMenu());
 
         // Only offered when this hub was built with remote support. Opening the panel does
         // not enable anything; it is where an operator turns the listener on and issues the
         // credentials that clients on other machines need.
         if (HubRuntime.Remote is { } remote)
         {
-            var remoteItem = new NativeMenuItem("Remote access…");
+            var remoteItem = new NativeMenuItem(HubTheme.T("Remote access…"));
             remoteItem.Click += (_, _) => ShowRemoteWindow(remote);
             menu.Add(remoteItem);
         }
@@ -108,6 +110,7 @@ public sealed class App : Application
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(quit);
 
+        _tray?.Dispose();
         _tray = new TrayIcon
         {
             ToolTipText = $"Keincheck Hub {HubWindow.VersionLabel()}",
@@ -166,12 +169,16 @@ public sealed class App : Application
         var kimi = new NativeMenuItem("Kimi Code");
         kimi.Click += (_, _) => SetupAgents(AgentTarget.KimiCode);
 
+        var omp = new NativeMenuItem("omp");
+        omp.Click += (_, _) => SetupAgents(AgentTarget.Omp);
+
         var all = new NativeMenuItem("All");
-        all.Click += (_, _) => SetupAgents(AgentTarget.ClaudeCode, AgentTarget.ClaudeDesktop, AgentTarget.KimiCode);
+        all.Click += (_, _) => SetupAgents(AgentSetupUi.AllTargets);
 
         submenu.Add(code);
         submenu.Add(desktopItem);
         submenu.Add(kimi);
+        submenu.Add(omp);
         submenu.Add(all);
 
         return new NativeMenuItem("Set up AI assistant") { Menu = submenu };
@@ -181,9 +188,44 @@ public sealed class App : Application
     /// The login-startup toggle. Opting out only skips the registration — the
     /// keincheck-connect shim still launches the hub on demand when an AI connects.
     /// </summary>
+    private NativeMenuItem BuildLanguageMenu()
+    {
+        var menu = new NativeMenu();
+        foreach (var (label, language) in new[] { ("English", "en"), ("简体中文", "zh-CN") })
+        {
+            var item = new NativeMenuItem(label)
+            {
+                ToggleType = MenuItemToggleType.Radio,
+                IsChecked = string.Equals(_settings.Language ?? "en", language, StringComparison.OrdinalIgnoreCase),
+            };
+            item.Click += (_, _) =>
+            {
+                _settings.SetLanguage(language);
+                HubStrings.Apply(language);
+                _vm?.RefreshLocalizedText();
+                if (_window is not null)
+                {
+                    _window.Hide();
+                    _window = new HubWindow(_vm!);
+                    _window.SetupAgentsRequested += SetupAgents;
+                    _window.Closing += (_, e) =>
+                    {
+                        if (!_settings.StartInTrayOnly) return;
+                        e.Cancel = true;
+                        _window!.Hide();
+                    };
+                }
+                BuildTray((IClassicDesktopStyleApplicationLifetime)ApplicationLifetime!);
+                ShowWindow();
+            };
+            menu.Add(item);
+        }
+        return new NativeMenuItem(HubTheme.T("Language")) { Menu = menu };
+    }
+
     private NativeMenuItem BuildStartAtLoginItem()
     {
-        var item = new NativeMenuItem("Start hub at login")
+        var item = new NativeMenuItem(HubTheme.T("Start hub at login"))
         {
             ToggleType = MenuItemToggleType.CheckBox,
             IsChecked = _settings.StartAtLogin,
@@ -210,7 +252,7 @@ public sealed class App : Application
     /// </summary>
     private NativeMenuItem BuildStartInTrayItem()
     {
-        var item = new NativeMenuItem("Start hidden in tray")
+        var item = new NativeMenuItem(HubTheme.T("Start hidden in tray"))
         {
             ToggleType = MenuItemToggleType.CheckBox,
             IsChecked = _settings.StartInTrayOnly,

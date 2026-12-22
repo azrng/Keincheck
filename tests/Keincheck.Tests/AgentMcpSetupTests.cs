@@ -31,6 +31,13 @@ public sealed class AgentMcpSetupTests
     }
 
     [Fact]
+    public void Omp_Config_Path_Uses_User_Scoped_Agent_Directory()
+    {
+        var path = AgentMcpSetup.TargetPath(AgentTarget.Omp);
+        Assert.EndsWith(Path.Combine(".omp", "agent", "mcp.json"), path, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Adds_Server_To_Empty_Config()
     {
         var (json, outcome) = AgentMcpSetup.AddServer(null, Name, Exe);
@@ -109,6 +116,17 @@ public sealed class AgentMcpSetupTests
     public void Malformed_Existing_Json_Throws_So_The_File_Is_Left_Untouched()
     {
         Assert.ThrowsAny<JsonException>(() => AgentMcpSetup.AddServer("{ not valid json", Name, Exe));
+    }
+
+    [Fact]
+    public void Omp_Flavor_Writes_No_Type_Field()
+    {
+        var (json, outcome) = AgentMcpSetup.AddServer(null, Name, Exe, writeTypeField: false);
+
+        Assert.Equal(ConfigOutcome.Added, outcome);
+        var entry = ServerEntry(json, Name);
+        Assert.Null(entry["type"]);
+        Assert.Equal(Exe, (string?)entry["command"]);
     }
 
     // ---------------------------------------------------------------- Kimi flavor

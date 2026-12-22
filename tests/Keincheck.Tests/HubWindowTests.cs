@@ -47,6 +47,15 @@ public sealed class HubWindowTests
     });
 
     [Fact]
+    public void FirstRunSetupOffer_ExplainsAndOffersAllSupportedClients()
+    {
+        HubStrings.Apply("zh-CN");
+        Assert.Contains("Claude Code, Claude Desktop, Kimi Code, and omp", AgentSetupUi.FirstRunIntro, StringComparison.Ordinal);
+        Assert.Equal("设置支持的 AI 客户端", HubStrings.Get(AgentSetupUi.FirstRunButton));
+        Assert.Equal(new[] { AgentTarget.ClaudeCode, AgentTarget.ClaudeDesktop, AgentTarget.KimiCode, AgentTarget.Omp }, AgentSetupUi.AllTargets);
+    }
+
+    [Fact]
     public void ClientRow_ActsOnTheClientItCurrentlyShows() => _session.RunOnUiThread(() =>
     {
         HubStrings.Apply("en");

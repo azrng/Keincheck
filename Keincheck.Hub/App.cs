@@ -311,9 +311,7 @@ public sealed class App : Application
                 catch { /* best-effort */ }
             }
 
-            if (AgentMcpSetup.IsConfigured(AgentTarget.ClaudeCode, connectExe)
-                || AgentMcpSetup.IsConfigured(AgentTarget.ClaudeDesktop, connectExe)
-                || AgentMcpSetup.IsConfigured(AgentTarget.KimiCode, connectExe))
+            if (AgentSetupUi.AllTargets.Any(target => AgentMcpSetup.IsConfigured(target, connectExe)))
             {
                 MarkOffered(); // already set up somewhere — don't nag
                 return;

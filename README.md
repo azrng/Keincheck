@@ -52,7 +52,8 @@ Two deployment models share one introspection engine:
    (a self-updating [Velopack](https://velopack.io) app) — see [Platforms](#platforms) for
    which asset to grab.
 2. **Connect your AI client:** **Set up AI assistant** (top right of the hub window, or in its
-   tray menu) ▸ Claude Code, Claude Desktop, Kimi Code or All, then restart the AI client. This
+   tray menu) ▸ Claude Code, Claude Desktop, Kimi Code, **omp** or All. Restart the client to load
+   the change; for omp, run `/mcp reload` instead. This
    registers a `keincheck-hub` MCP server that runs `keincheck-connect`, the stdio bridge that
    ships with the hub, by its absolute path; the bridge starts the hub whenever it is not
    running. It is not on your `PATH`, so for any other client, configure that absolute path — see
@@ -420,9 +421,9 @@ transport, the engine, the Avalonia adapter, the remote listener — is portable
 
 Windows and macOS also have a `-Portable.zip`. Every build carries `keincheck-connect`, the stdio
 bridge an AI client starts, next to the hub executable; on Linux the hub also copies it to
-`~/.local/share/Keincheck/bin/`, which outlives the AppImage's temporary mount. The hub's
-**Set up AI assistant** menu, in its window and its tray, registers it with Claude Code, Claude
-Desktop and Kimi Code. Login autostart can be turned off from the tray (**Start hub at login**)
+`~/.local/share/Keincheck/bin/`, which outlives the AppImage's temporary mount. The hub's **Set up AI assistant** menu, in its window and its tray, registers it with Claude Code,
+Claude Desktop, **omp** and Kimi Code. For omp it writes the user MCP file
+`~/.omp/agent/mcp.json`; run `/mcp reload` after setup. Login autostart can be turned off from the tray (**Start hub at login**)
 at no cost, since the bridge starts the hub on demand.
 
 ### Platform notes

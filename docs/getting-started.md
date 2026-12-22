@@ -105,13 +105,13 @@ What to expect once it runs:
 
 ### The easy way: let the hub do it
 
-Choose **Set up AI assistant**, then **Claude Code**, **Claude Desktop**, **Kimi Code** or
+Choose **Set up AI assistant**, then **Claude Code**, **Claude Desktop**, **Kimi Code**, **omp** or
 **All**. It is at the top right of the hub window and in the tray menu, so a Linux desktop
-without a tray reaches it from the window. Restart the AI client afterwards; clients only read
-their MCP configuration at startup.
+without a tray reaches it from the window. Restart the AI client afterwards; omp users should
+run `/mcp reload` to reload its MCP configuration.
 
-The first time the hub window opens, the hub also offers to do this for all three at once. It
-asks only once, and not at all if any of them is already set up.
+The first time the hub window opens, the hub also offers to do this for all supported clients at once.
+It asks only once, and not at all if any supported client is already set up.
 
 What it writes is an MCP server named `keincheck-hub` that starts `keincheck-connect` by its
 absolute path (the paths are under [By hand](#by-hand-or-for-another-mcp-client)), in:
@@ -121,14 +121,16 @@ absolute path (the paths are under [By hand](#by-hand-or-for-another-mcp-client)
 | Claude Code | `~/.claude.json` (user scope, so it is available in every project) |
 | Claude Desktop | `%APPDATA%\Claude\claude_desktop_config.json` on Windows, `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, `~/.config/Claude/claude_desktop_config.json` on Linux |
 | Kimi Code | `~/.kimi-code/mcp.json`, or `$KIMI_CODE_HOME/mcp.json` when that is set |
+| omp | `~/.omp/agent/mcp.json` (or `$OMP_AGENT_DIR/mcp.json` when that is set) |
 
 The edit is a merge: other servers and settings in the file are kept, running it again only
 refreshes the `keincheck-hub` entry, and a file that is not valid JSON is left alone and
-reported as a failure instead of being overwritten. Because the path is absolute, run the
-setup again if you move or reinstall the hub. If the hub cannot find `keincheck-connect` next
+reported as a failure instead of being overwritten. For omp, run `/mcp reload` after setup; the other clients need a restart. Because the path is absolute, run the setup again if you move or reinstall the hub. If the hub cannot find `keincheck-connect` next
 to itself it says so; point `KEINCHECK_CONNECT_EXE` at the file and try again.
 
 ### By hand, or for another MCP client
+
+For omp, register it at user scope with `/mcp add keincheck-hub --scope user -- <absolute path to keincheck-connect>`, or use the hub's **Set up AI assistant → omp** entry. After the hub writes the config file, run `/mcp reload` in omp. The equivalent config file is `~/.omp/agent/mcp.json`.
 
 Any MCP client that can start a stdio server works. Configure it the way the setup does: a
 stdio server whose command is the **absolute path** of `keincheck-connect` (no arguments).

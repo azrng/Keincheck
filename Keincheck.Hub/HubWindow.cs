@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Platform.Storage;
 using Avalonia.Controls.Shapes;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
@@ -10,6 +11,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using System.Text.Json;
 
 namespace Keincheck.Hub;
 
@@ -615,6 +617,27 @@ public sealed partial class HubWindow : Window
                 await _vm.LaunchAsync(row.ClientId);
         };
 
+        var more = new Button { Content = "⋯", Padding = new Thickness(9, 2), MinWidth = 32 };
+        ToolTip.SetTip(more, HubTheme.T("More actions"));
+        more.Click += (s, _) =>
+        {
+            if (s is not Control control || control.DataContext is not ClientRow row)
+                return;
+
+            var clientId = row.ClientId;
+            var removeItem = new MenuItem
+            {
+                Header = HubTheme.T("Remove record"),
+                IsEnabled = !row.IsConnected,
+            };
+            removeItem.Click += async (_, _) =>
+            {
+                if (!row.IsConnected && await ConfirmRemoveAsync(row))
+                    _vm.RemoveOfflineClient(clientId);
+            };
+            new MenuFlyout { Items = { removeItem } }.ShowAt(control);
+        };
+
         var restart = new Button
         {
             Content = HubTheme.T("Restart"),
@@ -640,7 +663,7 @@ public sealed partial class HubWindow : Window
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        foreach (var button in new[] { activate, release, launch, restart })
+        foreach (var button in new[] { activate, release, launch, restart, more })
         {
             button.Classes.Add("compact");
             // A disabled button's tooltip is the only explanation of why it is disabled.
@@ -665,6 +688,36 @@ public sealed partial class HubWindow : Window
         return grid;
     }
 
+    private async Task<bool> ConfirmRemoveAsync(ClientRow row)
+    {
+        var dialog = new Window
+        {
+            Title = HubTheme.T("Remove app record?"),
+            Width = 430,
+            MinHeight = 190,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            CanResize = false,
+        };
+        var cancel = new Button { Content = HubTheme.T("Cancel"), IsCancel = true };
+        var remove = new Button { Content = HubTheme.T("Remove"), IsDefault = true };
+        var result = false;
+        remove.Click += (_, _) => { result = true; dialog.Close(); };
+        cancel.Click += (_, _) => dialog.Close();
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = HubTheme.S2, Children = { cancel, remove } };
+        dialog.Content = new StackPanel
+        {
+            Margin = new Thickness(HubTheme.S4),
+            Spacing = HubTheme.S3,
+            Children =
+            {
+                HubTheme.Text(HubStrings.Format("Remove {0} from the Hub? This only removes its offline record and saved launch profile; it does not uninstall or stop the app.", row.ClientId), "body"),
+                buttons,
+            },
+        };
+        await dialog.ShowDialog(this);
+        return result;
+    }
+
     /// <summary>The row's second line: connected or not, its process, its tool count.</summary>
     private static string Vitals(ClientRow row)
     {
@@ -686,13 +739,25 @@ public sealed partial class HubWindow : Window
 
         var heading = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
             Margin = new Thickness(2, 0, 2, HubTheme.S2),
         };
         heading.Children.Add(HubTheme.Text("Audit log", "section"));
         var hint = HubTheme.Text("AI tool calls and hub events, newest last", "meta");
         Grid.SetColumn(hint, 1);
         heading.Children.Add(hint);
+
+        var export = new Button
+        {
+            Name = "ExportDiagnosticsButton",
+            Content = HubTheme.T("Export diagnostics"),
+            Margin = new Thickness(HubTheme.S2, 0, 0, 0),
+        };
+        export.Classes.Add("compact");
+        ToolTip.SetTip(export, HubTheme.T("Export a privacy-safe report with versions, client state and recent audit events. It excludes executable paths, call arguments, raw errors and credentials."));
+        export.Click += async (_, _) => await ExportDiagnosticsAsync();
+        Grid.SetColumn(export, 2);
+        heading.Children.Add(export);
         pane.Children.Add(heading);
 
         var audit = new ListBox
@@ -736,6 +801,56 @@ public sealed partial class HubWindow : Window
     /// glyph (the colour only agrees with it), and a failed call is tinted as a whole so it
     /// stands out of a long run of successes.
     /// </summary>
+    private async Task ExportDiagnosticsAsync()
+    {
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = HubTheme.T("Export diagnostics"),
+                SuggestedFileName = $"keincheck-diagnostics-{DateTimeOffset.Now:yyyyMMdd-HHmmss}.json",
+                DefaultExtension = "json",
+                FileTypeChoices = [new FilePickerFileType("JSON") { Patterns = ["*.json"] }],
+            });
+            if (file is null)
+                return;
+
+            var report = HubDiagnosticReport.Create(
+                HubRuntime.Broker,
+                (HubRuntime.Broker as PipeClientBroker)?.Audit,
+                HubRuntime.Remote?.IsListening == true);
+            await using var stream = await file.OpenWriteAsync();
+            var bytes = System.Text.Encoding.UTF8.GetBytes(report);
+            await stream.WriteAsync(bytes);
+            await stream.FlushAsync();
+            await ShowNoticeAsync(HubTheme.T("Diagnostics exported"), file.Path.LocalPath);
+        }
+        catch (Exception ex)
+        {
+            await ShowNoticeAsync(HubTheme.T("Could not export diagnostics"), ex.Message);
+        }
+    }
+
+    private async Task ShowNoticeAsync(string title, string detail)
+    {
+        var close = new Button { Content = HubTheme.T("Close"), IsDefault = true, IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
+        var dialog = new Window
+        {
+            Title = title,
+            Width = 480,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(HubTheme.S4),
+                Spacing = HubTheme.S3,
+                Children = { HubTheme.Text(detail, "body"), close },
+            },
+        };
+        close.Click += (_, _) => dialog.Close();
+        await dialog.ShowDialog(this);
+    }
     private static Control BuildAuditLine(string? line)
     {
         var (time, mark, body, tone) = ParseAuditLine(line ?? string.Empty);

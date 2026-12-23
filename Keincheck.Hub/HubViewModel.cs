@@ -220,6 +220,22 @@ public sealed class HubViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Toggles a client's read-only flag.</summary>
     public void SetReadOnly(string clientId, bool readOnly) => _broker.SetReadOnly(clientId, readOnly);
 
+    /// <summary>Removes an offline client and its saved launch profile.</summary>
+    public bool RemoveOfflineClient(string clientId)
+    {
+        if (!_broker.RemoveKnownClient(clientId))
+            return false;
+
+        OnUi(() =>
+        {
+            var row = Clients.FirstOrDefault(c => c.ClientId == clientId);
+            if (row is not null)
+                Clients.Remove(row);
+            UpdateDriving();
+        });
+        return true;
+    }
+
     internal void RefreshLocalizedText()
     {
         foreach (var row in Clients)

@@ -28,6 +28,9 @@ public interface IClientBroker
     /// <summary>Returns the status of a single client by id, or null if unknown.</summary>
     ClientInfo? ClientStatus(string clientId);
 
+    /// <summary>Removes a disconnected client and its saved launch profile; connected clients are refused.</summary>
+    bool RemoveKnownClient(string clientId) => false;
+
     /// <summary>
     /// The hub-wide <b>default</b> selection: what a freshly connected agent starts out
     /// driving, and what the tray shows when no agent is connected. Null when nothing has

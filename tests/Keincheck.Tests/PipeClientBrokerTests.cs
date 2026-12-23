@@ -168,6 +168,46 @@ public sealed class PipeClientBrokerTests
         try { await s2; } catch { }
     }
 
+    [Fact]
+    public async Task RemoveKnownClient_DeletesOfflineInstanceAndProfile_ButRefusesLiveClient()
+    {
+        var path = TempStorePath();
+        var store = KnownClientStore.Open(path);
+        store.Upsert(new KnownClientProfile
+        {
+            AppId = "demo",
+            DisplayName = "Demo",
+            ExecutablePath = "demo.exe",
+            LastSeenUtc = DateTimeOffset.UtcNow,
+        });
+        await using var broker = new PipeClientBroker(new BrokerOptions
+        {
+            WatchdogInterval = TimeSpan.FromHours(1),
+        }, store);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var (client, brokerSide) = DuplexPair();
+        var serve = broker.AcceptChannel(brokerSide, cts.Token);
+        await client.SendAsync(MessageKind.Register, new RegisterMessage
+        {
+            ClientId = "demo",
+            ProcessId = 1,
+            ProtocolVersion = ProtocolVersion.Current,
+        });
+        await WaitFor(() => broker.ClientStatus("demo#1")?.IsConnected == true ? "connected" : null);
+        Assert.False(broker.RemoveKnownClient("demo#1"));
+        Assert.NotNull(store.Get("demo"));
+
+        cts.Cancel();
+        await client.DisposeAsync();
+        try { await serve; } catch { }
+
+        Assert.True(broker.RemoveKnownClient("demo#1"));
+        Assert.Null(broker.ClientStatus("demo#1"));
+        Assert.Null(store.Get("demo"));
+        Assert.False(broker.RemoveKnownClient("demo#1"));
+    }
+
     // ---- finding-1: auto-reselect on reconnect ----------------------------
 
     [Fact]

@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Keincheck.Hub;
+using System.Text.Json;
 using Xunit;
 
 namespace Keincheck.Tests;
@@ -78,6 +79,57 @@ public sealed class HubWindowTests
         readOnly.IsChecked = true;
         Assert.True(broker.ClientStatus("secondapp#1")!.ReadOnly);
         Assert.False(broker.ClientStatus("firstapp#1")!.ReadOnly);
+    });
+
+    [Fact]
+    public void DiagnosticReport_IncludesUsefulStateButExcludesSensitiveValues()
+    {
+        var broker = NewBroker("diagnostic-app");
+        var audit = new HubAuditLog();
+        audit.Add(new AuditEntry
+        {
+            TimestampUtc = DateTimeOffset.UtcNow,
+            ClientId = "diagnostic-app#1",
+            ToolName = "type_text",
+            Outcome = AuditOutcome.Error,
+            Error = "private-raw-error-marker",
+        });
+
+        var report = HubDiagnosticReport.Create(broker, audit, remoteListening: true);
+        using var doc = JsonDocument.Parse(report);
+        var root = doc.RootElement;
+        Assert.Equal(1, root.GetProperty("schemaVersion").GetInt32());
+        Assert.True(root.GetProperty("hub").GetProperty("remoteListening").GetBoolean());
+        Assert.Equal("diagnostic-app#1", root.GetProperty("clients")[0].GetProperty("clientId").GetString());
+        Assert.Equal(1, root.GetProperty("audit").GetArrayLength());
+        Assert.Contains("type_text", root.GetProperty("audit")[0].GetProperty("toolName").GetString());
+        Assert.DoesNotContain("private-raw-error-marker", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("ExecutablePath", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("launch-profile", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ClientRow_ExposesRemoveRecordOnlyForOfflineClient() => _session.RunOnUiThread(() =>
+    {
+        HubStrings.Apply("en");
+        var broker = NewBroker("offline", "online");
+        broker.SetReadOnly("online#1", false);
+        var vm = new HubViewModel(broker);
+        var window = new HubWindow(vm);
+        var offlineRow = window.BuildClientRow();
+        offlineRow.DataContext = vm.Clients.Single(c => c.ClientId == "offline#1");
+        var onlineInfo = vm.Clients.Single(c => c.ClientId == "online#1").Info with { IsConnected = true };
+        var onlineRow = window.BuildClientRow();
+        onlineRow.DataContext = new ClientRow(onlineInfo, false);
+
+        var offlineMore = offlineRow.GetLogicalDescendants().OfType<Button>().Single(b => (b.Content as string) == "⋯");
+        var onlineMore = onlineRow.GetLogicalDescendants().OfType<Button>().Single(b => (b.Content as string) == "⋯");
+        Assert.Equal("More actions", ToolTip.GetTip(offlineMore));
+        Assert.Equal("More actions", ToolTip.GetTip(onlineMore));
+        Assert.True(offlineMore.IsEnabled);
+        Assert.True(onlineMore.IsEnabled);
+        Assert.False(vm.Clients.Single(c => c.ClientId == "offline#1").IsConnected);
+        Assert.True(((ClientRow)onlineRow.DataContext!).IsConnected);
     });
 
     [Fact]

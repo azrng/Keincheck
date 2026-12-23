@@ -159,6 +159,21 @@ public sealed class KnownClientStore
         }
     }
 
+    /// <summary>Removes a persisted app profile. Returns false when the id was unknown.</summary>
+    public bool Remove(string appId)
+    {
+        if (string.IsNullOrEmpty(appId))
+            return false;
+
+        lock (_gate)
+        {
+            if (!_profiles.Remove(appId))
+                return false;
+            Save_NoLock();
+            return true;
+        }
+    }
+
     /// <summary>
     /// Updates only the persisted read-only flag for an app id (so a tray toggle on a
     /// live app survives a restart), if the app is known. No-op when unknown.

@@ -758,6 +758,41 @@ public sealed class PipeClientBroker : IClientBroker, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Removes a disconnected client from the Hub registry and launch-profile store.
+    /// A connected instance cannot be removed; its process is never stopped by this operation.
+    /// </summary>
+    public bool RemoveKnownClient(string clientId)
+    {
+        ClientInfo? info;
+        var wasDefault = false;
+        lock (_gate)
+        {
+            if (_live.ContainsKey(clientId) || !_seen.TryGetValue(clientId, out info) || info is null
+                || string.IsNullOrEmpty(info.AppId))
+                return false;
+
+            _seen.Remove(clientId);
+            var identity = IdentityOf(info.AppId, info.Host);
+            ReleaseSuffix_NoLock(identity, clientId);
+            wasDefault = _default == clientId;
+            if (wasDefault)
+                _default = null;
+            if (_lastDefault == clientId)
+                _lastDefault = null;
+
+            if (!_seen.Values.Any(other => !string.IsNullOrEmpty(other.AppId)
+                    && IdentityOf(other.AppId, other.Host).Equals(identity, StringComparison.OrdinalIgnoreCase))
+                && !_live.Values.Any(other => !string.IsNullOrEmpty(other.AppId)
+                    && IdentityOf(other.AppId, other.Host).Equals(identity, StringComparison.OrdinalIgnoreCase)))
+                _store.Remove(identity);
+        }
+
+        if (wasDefault)
+            ClientUpdated?.Invoke(this, info);
+        return true;
+    }
+
     /// <inheritdoc/>
     public ClientInfo? ClientStatus(string clientId)
     {

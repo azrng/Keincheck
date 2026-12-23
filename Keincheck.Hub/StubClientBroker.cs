@@ -77,6 +77,20 @@ public sealed class StubClientBroker : IClientBroker
     }
 
     /// <inheritdoc/>
+    public bool RemoveKnownClient(string clientId)
+    {
+        lock (_gate)
+        {
+            if (!_known.TryGetValue(clientId, out var client) || client.IsConnected)
+                return false;
+            _known.Remove(clientId);
+            if (_active == clientId)
+                _active = null;
+            return true;
+        }
+    }
+
+    /// <inheritdoc/>
     public ClientInfo? ClientStatus(string clientId)
     {
         lock (_gate) return _known.TryGetValue(clientId, out var c) ? c : null;

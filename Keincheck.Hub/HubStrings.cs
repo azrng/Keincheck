@@ -8,7 +8,8 @@ internal static class HubStrings
     private static readonly Dictionary<string, string> s_zh = new(StringComparer.Ordinal)
     {
         ["Open hub window"] = "打开 Hub 窗口", ["Quit hub"] = "退出 Hub", ["Remote access…"] = "远程访问…",
-        ["Set up AI assistant"] = "设置 AI 助手", ["Start hub at login"] = "登录时启动 Hub", ["Start hidden in tray"] = "启动时隐藏到托盘",
+        ["Set up AI assistant"] = "设置 AI 助手", ["Remove AI assistant"] = "移除 AI 助手", ["Add"] = "添加",
+        ["Start hub at login"] = "登录时启动 Hub", ["Start hidden in tray"] = "启动时隐藏到托盘",
         ["Language"] = "语言", ["English"] = "English", ["简体中文"] = "简体中文", ["omp"] = "omp",
         ["Kimi Code"] = "Kimi Code", ["Claude Code"] = "Claude Code", ["Claude Desktop"] = "Claude Desktop", ["All"] = "全部",
         ["Agents"] = "AI 客户端", ["connected"] = "已连接", ["No AI agent connected."] = "没有 AI 客户端连接。",

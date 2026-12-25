@@ -25,26 +25,34 @@ public sealed class HubWindowTests
     {
         HubStrings.Apply("en");
         var window = new HubWindow(new HubViewModel(NewBroker()));
-        var raised = new List<AgentTarget[]>();
-        window.SetupAgentsRequested += raised.Add;
+        var raised = new List<(SetupAction, AgentTarget[])>();
+        window.SetupAgentsRequested += (action, targets) => raised.Add((action, targets));
 
         var button = window.GetLogicalDescendants().OfType<DropDownButton>().Single(b => b.Name == "SetupAgentsButton");
         var items = ((MenuFlyout)button.Flyout!).Items.OfType<MenuItem>().ToList();
-        Assert.Equal(new[] { "Claude Code", "Claude Desktop", "Kimi Code", "omp", "All" }, items.Select(i => (string)i.Header!));
+        // Two action groups ("Add" then "Remove"), each headed by a disabled row over the five client choices.
+        var headers = items.Where(i => !i.IsEnabled).Select(i => (string)i.Header!).ToList();
+        Assert.Equal(new[] { "Add", "Remove" }, headers);
+        var clients = new[] { "Claude Code", "Claude Desktop", "Kimi Code", "omp", "All" };
+        Assert.Equal(clients.Concat(clients).ToArray(),
+            items.Where(i => i.IsEnabled).Select(i => (string)i.Header!).ToArray());
 
-        foreach (var item in items)
+        foreach (var item in items.Where(i => i.IsEnabled))
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
 
+        var perGroup = new[]
+        {
+            new[] { AgentTarget.ClaudeCode },
+            new[] { AgentTarget.ClaudeDesktop },
+            new[] { AgentTarget.KimiCode },
+            new[] { AgentTarget.Omp },
+            new[] { AgentTarget.ClaudeCode, AgentTarget.ClaudeDesktop, AgentTarget.KimiCode, AgentTarget.Omp },
+        };
         Assert.Equal(
-            new[]
-            {
-                new[] { AgentTarget.ClaudeCode },
-                new[] { AgentTarget.ClaudeDesktop },
-                new[] { AgentTarget.KimiCode },
-                new[] { AgentTarget.Omp },
-                new[] { AgentTarget.ClaudeCode, AgentTarget.ClaudeDesktop, AgentTarget.KimiCode, AgentTarget.Omp },
-            },
-            raised);
+            new[] { SetupAction.Configure, SetupAction.Configure, SetupAction.Configure, SetupAction.Configure, SetupAction.Configure,
+                    SetupAction.Remove, SetupAction.Remove, SetupAction.Remove, SetupAction.Remove, SetupAction.Remove },
+            raised.Select(r => r.Item1));
+        Assert.Equal(perGroup.Concat(perGroup).ToArray(), raised.Select(r => r.Item2).ToArray());
     });
 
     [Fact]

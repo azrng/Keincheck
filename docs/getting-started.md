@@ -105,10 +105,10 @@ What to expect once it runs:
 
 ### The easy way: let the hub do it
 
-Choose **Set up AI assistant**, then **Claude Code**, **Claude Desktop**, **Kimi Code**, **omp** or
-**All**. It is at the top right of the hub window and in the tray menu, so a Linux desktop
-without a tray reaches it from the window. Restart the AI client afterwards; omp users should
-run `/mcp reload` to reload its MCP configuration.
+Choose **Set up AI assistant** ▸ **Add**, then **Claude Code**, **Claude Desktop**, **Kimi Code**,
+**omp** or **All**. It is at the top right of the hub window and in the tray menu, so a Linux
+desktop without a tray reaches it from the window. Restart the AI client afterwards; omp users
+should run `/mcp reload` to reload its MCP configuration.
 
 The first time the hub window opens, the hub also offers to do this for all supported clients at once.
 It asks only once, and not at all if any supported client is already set up.
@@ -127,6 +127,11 @@ The edit is a merge: other servers and settings in the file are kept, running it
 refreshes the `keincheck-hub` entry, and a file that is not valid JSON is left alone and
 reported as a failure instead of being overwritten. For omp, run `/mcp reload` after setup; the other clients need a restart. Because the path is absolute, run the setup again if you move or reinstall the hub. If the hub cannot find `keincheck-connect` next
 to itself it says so; point `KEINCHECK_CONNECT_EXE` at the file and try again.
+
+To undo it, use the **Remove** group of the same menu (or **Remove AI assistant** in the tray):
+the same five choices. It deletes only the `keincheck-hub` entry from the same
+files — every other server and setting is kept — and a config without the entry is left
+untouched. Restart the client (or run `/mcp reload` in omp) afterwards.
 
 ### By hand, or for another MCP client
 

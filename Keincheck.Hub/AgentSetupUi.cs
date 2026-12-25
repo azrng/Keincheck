@@ -28,6 +28,26 @@ internal static class AgentSetupUi
     }
 
     /// <summary>
+    /// Deletes the <c>keincheck-hub</c> entry from each <paramref name="targets"/> config and shows
+    /// a summary dialog. The mirror of <see cref="RunAndShowResult"/>: nothing needs to be located
+    /// first (removal only rewrites the client's own file), and no file without the entry is touched.
+    /// </summary>
+    public static void RemoveAndShowResult(IReadOnlyList<AgentTarget> targets)
+    {
+        var results = targets.Select(AgentMcpSetup.Remove).ToList();
+        ShowResults(results);
+    }
+
+    /// <summary>Runs one menu action over <paramref name="targets"/> and shows its summary dialog.</summary>
+    public static void RunAndShowResult(IReadOnlyList<AgentTarget> targets, SetupAction action, string connectExe)
+    {
+        if (action == SetupAction.Remove)
+            RemoveAndShowResult(targets);
+        else
+            RunAndShowResult(targets, connectExe);
+    }
+
+    /// <summary>
     /// The summary dialog for a finished setup: one line per client, with the file it wrote.
     /// Split from <see cref="RunAndShowResult"/> so it can be shown without writing anything.
     /// </summary>
@@ -55,7 +75,7 @@ internal static class AgentSetupUi
 
         var window = NewDialog(HubTheme.T("Keincheck — AI client setup"), HubTheme.T("AI client setup"), out var body, out var buttons);
         body.Children.Add(list);
-        if (results.Any(r => r.Outcome is ConfigOutcome.Added or ConfigOutcome.Updated))
+        if (results.Any(r => r.Outcome is ConfigOutcome.Added or ConfigOutcome.Updated or ConfigOutcome.Removed))
         {
             var restart = HubTheme.Text("Restart the AI client to pick up the change.", "meta");
             restart.TextWrapping = TextWrapping.Wrap;

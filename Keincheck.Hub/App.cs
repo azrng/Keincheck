@@ -93,6 +93,7 @@ public sealed class App : Application
         menu.Add(open);
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(BuildAgentSetupMenu());
+        menu.Add(BuildAgentRemovalMenu());
         menu.Add(BuildStartAtLoginItem());
         menu.Add(BuildStartInTrayItem());
         menu.Add(BuildLanguageMenu());
@@ -160,28 +161,47 @@ public sealed class App : Application
     {
         var submenu = new NativeMenu();
 
-        var code = new NativeMenuItem("Claude Code");
-        code.Click += (_, _) => SetupAgents(AgentTarget.ClaudeCode);
+        foreach (var (label, targets) in new (string, AgentTarget[])[]
+        {
+            ("Claude Code", [AgentTarget.ClaudeCode]),
+            ("Claude Desktop", [AgentTarget.ClaudeDesktop]),
+            ("Kimi Code", [AgentTarget.KimiCode]),
+            ("omp", [AgentTarget.Omp]),
+            ("All", AgentSetupUi.AllTargets),
+        })
+        {
+            var item = new NativeMenuItem(label);
+            item.Click += (_, _) => SetupAgents(SetupAction.Configure, targets);
+            submenu.Add(item);
+        }
 
-        var desktopItem = new NativeMenuItem("Claude Desktop");
-        desktopItem.Click += (_, _) => SetupAgents(AgentTarget.ClaudeDesktop);
+        return new NativeMenuItem(HubTheme.T("Set up AI assistant")) { Menu = submenu };
+    }
 
-        var kimi = new NativeMenuItem("Kimi Code");
-        kimi.Click += (_, _) => SetupAgents(AgentTarget.KimiCode);
+    /// <summary>
+    /// The "Remove AI assistant ▸ …" tray submenu — the mirror of <see cref="BuildAgentSetupMenu"/>:
+    /// the same five choices, deleting the keincheck-hub entry instead of writing it. No shim
+    /// lookup needed, so it works even when the bridge can't be found.
+    /// </summary>
+    private NativeMenuItem BuildAgentRemovalMenu()
+    {
+        var submenu = new NativeMenu();
 
-        var omp = new NativeMenuItem("omp");
-        omp.Click += (_, _) => SetupAgents(AgentTarget.Omp);
+        foreach (var (label, targets) in new (string, AgentTarget[])[]
+        {
+            ("Claude Code", [AgentTarget.ClaudeCode]),
+            ("Claude Desktop", [AgentTarget.ClaudeDesktop]),
+            ("Kimi Code", [AgentTarget.KimiCode]),
+            ("omp", [AgentTarget.Omp]),
+            ("All", AgentSetupUi.AllTargets),
+        })
+        {
+            var item = new NativeMenuItem(label);
+            item.Click += (_, _) => RemoveAgents(targets);
+            submenu.Add(item);
+        }
 
-        var all = new NativeMenuItem("All");
-        all.Click += (_, _) => SetupAgents(AgentSetupUi.AllTargets);
-
-        submenu.Add(code);
-        submenu.Add(desktopItem);
-        submenu.Add(kimi);
-        submenu.Add(omp);
-        submenu.Add(all);
-
-        return new NativeMenuItem("Set up AI assistant") { Menu = submenu };
+        return new NativeMenuItem(HubTheme.T("Remove AI assistant")) { Menu = submenu };
     }
 
     /// <summary>
@@ -266,10 +286,11 @@ public sealed class App : Application
         return item;
     }
 
-    private void SetupAgents(params AgentTarget[] targets)
+    /// <summary>The hub window's "Set up AI assistant" menu: configure or remove, then report.</summary>
+    private void SetupAgents(SetupAction action, AgentTarget[] targets)
     {
         var connectExe = AgentMcpSetup.ResolveConnectExe();
-        if (connectExe is null)
+        if (connectExe is null && action == SetupAction.Configure)
         {
             AgentSetupUi.ShowNote("Keincheck",
                 "Could not locate the keincheck-connect bridge. Set the KEINCHECK_CONNECT_EXE " +
@@ -277,8 +298,11 @@ public sealed class App : Application
                 "co-located.");
             return;
         }
-        AgentSetupUi.RunAndShowResult(targets, connectExe);
+        AgentSetupUi.RunAndShowResult(targets, action, connectExe!);
     }
+
+    /// <summary>Removes the keincheck-hub entry from each <paramref name="targets"/> config.</summary>
+    private void RemoveAgents(AgentTarget[] targets) => AgentSetupUi.RemoveAndShowResult(targets);
 
     /// <summary>
     /// On first run, offer to register Keincheck in the user's AI clients — but only once (a

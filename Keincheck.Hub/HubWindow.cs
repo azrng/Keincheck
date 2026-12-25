@@ -50,7 +50,7 @@ public sealed partial class HubWindow : Window
     /// same setup the tray menu does; the window only asks for it. Without this, a desktop
     /// with no tray (stock GNOME) had no way to reach the setup at all after the first-run offer.
     /// </summary>
-    public event Action<AgentTarget[]>? SetupAgentsRequested;
+    public event Action<SetupAction, AgentTarget[]>? SetupAgentsRequested;
 
     /// <summary>The hub's version for display (e.g. "v0.8.0"), shared with the tray tooltip.</summary>
     internal static string VersionLabel() => "v" + (HubMetaTools.ResolveHubAssemblyVersion() ?? "?");
@@ -198,6 +198,37 @@ public sealed partial class HubWindow : Window
         // "Set up AI assistant", here as well as in the tray: the same four choices, the same
         // action. A Linux desktop without a tray host has no other way to reach it.
         var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        AddSetupItems(menu, SetupAction.Configure);
+        AddSetupItems(menu, SetupAction.Remove);
+
+        var setup = new DropDownButton
+        {
+            Name = "SetupAgentsButton",
+            Content = "Set up AI assistant",
+            Flyout = menu,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(setup,
+            "Add or remove the keincheck-hub MCP server in an AI client's configuration, so it "
+            + "can drive the apps connected here. Restart that client afterwards.");
+        Grid.SetColumn(setup, 4);
+        header.Children.Add(setup);
+
+        return header;
+    }
+
+    /// <summary>
+    /// One action group ("Add" / "Remove") of the setup menu: the five client choices. Each
+    /// raises <see cref="SetupAgentsRequested"/> with the action, so the same targets reach the
+    /// hub's configure or remove path.
+    /// </summary>
+    private void AddSetupItems(MenuFlyout menu, SetupAction action)
+    {
+        menu.Items.Add(new MenuItem
+        {
+            Header = HubTheme.T(action == SetupAction.Remove ? "Remove" : "Add"),
+            IsEnabled = false,
+        });
         foreach (var (label, targets) in new (string, AgentTarget[])[]
         {
             ("Claude Code", [AgentTarget.ClaudeCode]),
@@ -208,24 +239,9 @@ public sealed partial class HubWindow : Window
         })
         {
             var item = new MenuItem { Header = label };
-            item.Click += (_, _) => SetupAgentsRequested?.Invoke(targets);
+            item.Click += (_, _) => SetupAgentsRequested?.Invoke(action, targets);
             menu.Items.Add(item);
         }
-
-        var setup = new DropDownButton
-        {
-            Name = "SetupAgentsButton",
-            Content = "Set up AI assistant",
-            Flyout = menu,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        ToolTip.SetTip(setup,
-            "Add the keincheck-hub MCP server to an AI client's configuration, so it can drive "
-            + "the apps connected here. Restart that client afterwards.");
-        Grid.SetColumn(setup, 4);
-        header.Children.Add(setup);
-
-        return header;
     }
 
     // ---------------------------------------------------------------- agents

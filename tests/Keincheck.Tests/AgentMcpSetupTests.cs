@@ -173,6 +173,110 @@ public sealed class AgentMcpSetupTests
         Assert.False(entry.ContainsKey("type"));                               // still no type
     }
 
+    // ---------------------------------------------------------------- removal
+
+    [Fact]
+    public void Remove_Deletes_The_Entry_And_Preserves_Everything_Else()
+    {
+        var existing = $$"""
+        {
+          "numCompletions": 42,
+          "mcpServers": {
+            "other-server": { "type": "stdio", "command": "C:\\other.exe", "args": ["--x"] },
+            "{{Name}}": { "type": "stdio", "command": "{{Exe.Replace("\\", "\\\\")}}", "args": [] }
+          }
+        }
+        """;
+
+        var (json, outcome) = AgentMcpSetup.RemoveServer(existing, Name);
+
+        Assert.Equal(ConfigOutcome.Removed, outcome);
+        var root = JsonNode.Parse(json) as JsonObject;
+        Assert.Equal(42, root!["numCompletions"]!.GetValue<int>());              // unrelated key kept
+        Assert.False(((JsonObject)root["mcpServers"]!).ContainsKey(Name));       // entry gone
+        Assert.Equal("C:\\other.exe", ServerEntry(json, "other-server")["command"]!.GetValue<string>()); // sibling kept
+    }
+
+    [Fact]
+    public void Remove_On_Config_Without_Entry_Is_A_NoOp()
+    {
+        const string original = """{ "numCompletions": 1, "mcpServers": { "other": { "command": "x" } } }""";
+
+        var (json, outcome) = AgentMcpSetup.RemoveServer(original, Name);
+
+        Assert.Equal(ConfigOutcome.NotConfigured, outcome);
+        Assert.Equal(original, json);                                            // echoed back untouched
+    }
+
+    [Fact]
+    public void Remove_On_Missing_Or_Empty_Config_Is_A_NoOp()
+    {
+        Assert.Equal(ConfigOutcome.NotConfigured, AgentMcpSetup.RemoveServer(null, Name).Outcome);
+        Assert.Equal(ConfigOutcome.NotConfigured, AgentMcpSetup.RemoveServer("", Name).Outcome);
+    }
+
+    [Fact]
+    public void Remove_Malformed_Existing_Json_Throws_So_The_File_Is_Left_Untouched()
+    {
+        Assert.ThrowsAny<JsonException>(() => AgentMcpSetup.RemoveServer("{ not valid json", Name));
+    }
+
+    [Fact]
+    public void Remove_Roundtrips_Add()
+    {
+        var (added, _) = AgentMcpSetup.AddServer(null, Name, Exe);
+        var (json, outcome) = AgentMcpSetup.RemoveServer(added, Name);
+
+        Assert.Equal(ConfigOutcome.Removed, outcome);
+        var root = JsonNode.Parse(json) as JsonObject;
+        Assert.False(((JsonObject)root!["mcpServers"]!).ContainsKey(Name));
+    }
+
+    [Fact]
+    public void RemoveAt_Rewrites_The_File_Only_When_The_Entry_Was_There()
+    {
+        var dir = Directory.CreateTempSubdirectory("kc-remove-").FullName;
+        try
+        {
+            var path = Path.Combine(dir, "mcp.json");
+            const string original = """{ "mcpServers": { "keincheck-hub": { "command": "C:\\any.exe", "args": [] } } }""";
+            File.WriteAllText(path, original);
+
+            var removed = AgentMcpSetup.RemoveAt(path, AgentTarget.Omp);
+            Assert.Equal(ConfigOutcome.Removed, removed.Outcome);
+            Assert.False(((JsonObject)JsonNode.Parse(File.ReadAllText(path))!["mcpServers"]!).ContainsKey(Name));
+
+            // A second removal finds nothing and must not rewrite the file.
+            var before = File.ReadAllText(path);
+            var again = AgentMcpSetup.RemoveAt(path, AgentTarget.Omp);
+            Assert.Equal(ConfigOutcome.NotConfigured, again.Outcome);
+            Assert.Equal(before, File.ReadAllText(path));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RemoveAt_Leaves_A_Malformed_File_Untouched_And_Reports_Failure()
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory("kc-remove-").FullName, "mcp.json");
+        try
+        {
+            File.WriteAllText(path, "{ not valid json");
+
+            var result = AgentMcpSetup.RemoveAt(path, AgentTarget.Omp);
+
+            Assert.Equal(ConfigOutcome.Failed, result.Outcome);
+            Assert.Equal("{ not valid json", File.ReadAllText(path));
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("/tmp/.mount_KeinchFNHgdC/usr/bin/keincheck-connect", true)]
     [InlineData("/var/tmp/custom/.mount_KeinchAbc123/usr/bin/keincheck-connect", true)] // $TMPDIR moved

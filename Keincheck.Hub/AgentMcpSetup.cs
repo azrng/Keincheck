@@ -32,8 +32,24 @@ public enum ConfigOutcome
     /// <summary>The config already pointed at the current shim; nothing was written.</summary>
     AlreadyCurrent,
 
+    /// <summary>The <c>keincheck-hub</c> server entry was removed.</summary>
+    Removed,
+
+    /// <summary>There was no <c>keincheck-hub</c> entry to remove; nothing was written.</summary>
+    NotConfigured,
+
     /// <summary>The config could not be written (e.g. the existing file is not valid JSON).</summary>
     Failed,
+}
+
+/// <summary>What the "Set up AI assistant" menu asks the hub to do with an entry.</summary>
+public enum SetupAction
+{
+    /// <summary>Add or refresh the <c>keincheck-hub</c> entry (one-click import).</summary>
+    Configure,
+
+    /// <summary>Delete the <c>keincheck-hub</c> entry (one-click removal).</summary>
+    Remove,
 }
 
 /// <summary>The result of configuring one agent target.</summary>
@@ -117,6 +133,32 @@ public static class AgentMcpSetup
         return true;
     }
 
+    /// <summary>
+    /// Pure config transform: the inverse of <see cref="AddServer"/>. Deletes the
+    /// <c>keincheck-hub</c> entry named <paramref name="serverName"/> from
+    /// <paramref name="existingJson"/>, preserving every other server and top-level key.
+    /// Returns the new JSON text and what changed; when there was nothing to delete the input
+    /// is echoed back unchanged with <see cref="ConfigOutcome.NotConfigured"/>.
+    /// </summary>
+    /// <exception cref="JsonException">
+    /// <paramref name="existingJson"/> is non-empty but not a valid JSON object — the caller MUST
+    /// NOT overwrite the file in that case.
+    /// </exception>
+    public static (string Json, ConfigOutcome Outcome) RemoveServer(string? existingJson, string serverName)
+    {
+        if (string.IsNullOrWhiteSpace(existingJson))
+            return (existingJson ?? string.Empty, ConfigOutcome.NotConfigured);
+
+        var root = JsonNode.Parse(existingJson) as JsonObject
+            ?? throw new JsonException("The MCP config root is not a JSON object.");
+
+        if (root["mcpServers"] is not JsonObject servers || servers[serverName] is null)
+            return (existingJson, ConfigOutcome.NotConfigured);
+
+        servers.Remove(serverName);
+        return (root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), ConfigOutcome.Removed);
+    }
+
     // ------------------------------------------------------------- file targets
 
     /// <summary>The config file path for <paramref name="target"/> (the file may not exist yet).</summary>
@@ -191,6 +233,35 @@ public static class AgentMcpSetup
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             }
+
+            return new SetupResult(target, outcome, path, DescribeOutcome(target, outcome));
+        }
+        catch (Exception ex)
+        {
+            return new SetupResult(target, ConfigOutcome.Failed, path,
+                $"Could not update {Label(target)} config: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Deletes the <c>keincheck-hub</c> entry from <paramref name="target"/>'s config. Safe: a
+    /// malformed existing file is left untouched, and a config with no such entry is not written.
+    /// </summary>
+    public static SetupResult Remove(AgentTarget target) => RemoveAt(TargetPath(target), target);
+
+    /// <summary><see cref="Remove"/> against an explicit config file, so tests never touch a real one.</summary>
+    internal static SetupResult RemoveAt(string path, AgentTarget target)
+    {
+        try
+        {
+            if (!File.Exists(path))
+                return new SetupResult(target, ConfigOutcome.NotConfigured, path, DescribeOutcome(target, ConfigOutcome.NotConfigured));
+
+            var existing = File.ReadAllText(path);
+            var (json, outcome) = RemoveServer(existing, ServerName);
+
+            if (outcome == ConfigOutcome.Removed)
+                File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
             return new SetupResult(target, outcome, path, DescribeOutcome(target, outcome));
         }
@@ -362,6 +433,8 @@ public static class AgentMcpSetup
         ConfigOutcome.Added => $"Added keincheck-hub to {Label(target)}.",
         ConfigOutcome.Updated => $"Updated keincheck-hub in {Label(target)}.",
         ConfigOutcome.AlreadyCurrent => $"{Label(target)} is already set up.",
+        ConfigOutcome.Removed => $"Removed keincheck-hub from {Label(target)}.",
+        ConfigOutcome.NotConfigured => $"{Label(target)} has no keincheck-hub entry.",
         _ => $"Could not configure {Label(target)}.",
     };
 }
